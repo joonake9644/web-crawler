@@ -50,5 +50,7 @@ patchright>=1.62,<1.65       # StealthyFetcher 런타임 (scripts/bootstrap.py �
 certifi>=2026.10.19
 
 protego>=0.3.0               # robots.txt 파서 — scripts/utils.py check_robots() 에서 사용
-openpyxl>=3.1                # 엑셀(.xlsx) 출력
+openpyxl>=3.1                # 엑셀(.xlsx) 출력 + 내려받은 xlsx PII 검사(SAFE-001)
+pdfminer.six>=20250506       # 내려받은 PDF 글자 추출 → PII 검사(SAFE-001). 순수 파이썬, ML 의존성 없음
+python-docx>=1.1             # 내려받은 docx 글자 추출 → PII 검사(SAFE-001). lxml(기존) 위, ML 의존성 없음
 pytest>=8.0                  # 테스트 실행 (개발용)

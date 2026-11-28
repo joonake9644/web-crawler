@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'sh \"$(git rev-parse --show-toplevel)/.plan/bin/run.sh\" plan.mjs capture --tool codex --format codex --remind'",
+            "command": "sh -c 'r=\"$HOME/.plan-harness/bin/run.sh\"; [ -f \"$r\" ] || r=\"$(git rev-parse --show-toplevel)/.plan/bin/run.sh\"; exec sh \"$r\" plan.mjs capture --tool codex --format codex --remind'",
             "timeout": 10
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'sh \"$(git rev-parse --show-toplevel)/.plan/bin/run.sh\" plan.mjs stop-gate'",
+            "command": "sh -c 'r=\"$HOME/.plan-harness/bin/run.sh\"; [ -f \"$r\" ] || r=\"$(git rev-parse --show-toplevel)/.plan/bin/run.sh\"; exec sh \"$r\" plan.mjs stop-gate'",
             "timeout": 30
           }
         ]

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$CLAUDE_PROJECT_DIR/.plan/bin/run.sh\" plan.mjs capture --tool claude --format claude --remind",
+            "command": "sh -c 'r=\"$HOME/.plan-harness/bin/run.sh\"; [ -f \"$r\" ] || r=\"$CLAUDE_PROJECT_DIR/.plan/bin/run.sh\"; exec sh \"$r\" plan.mjs capture --tool claude --format claude --remind'",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$CLAUDE_PROJECT_DIR/.plan/bin/run.sh\" plan.mjs guard",
+            "command": "sh -c 'r=\"$HOME/.plan-harness/bin/run.sh\"; [ -f \"$r\" ] || r=\"$CLAUDE_PROJECT_DIR/.plan/bin/run.sh\"; exec sh \"$r\" plan.mjs guard'",
             "timeout": 10
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$CLAUDE_PROJECT_DIR/.plan/bin/run.sh\" plan.mjs stop-gate",
+            "command": "sh -c 'r=\"$HOME/.plan-harness/bin/run.sh\"; [ -f \"$r\" ] || r=\"$CLAUDE_PROJECT_DIR/.plan/bin/run.sh\"; exec sh \"$r\" plan.mjs stop-gate'",
             "timeout": 30
           }
         ]
