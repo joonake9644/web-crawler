@@ -49,9 +49,16 @@
 - LOW(GAPS-001 넘김): 병합된 로컬 브랜치·작업트리·`~/.cache/web-crawler-dep001`·`dep002` 정리(사용자 확인 뒤).
 - LOW(DIR-003): DeepSeek 리뷰어 OpenCode Go 구독 없음으로 판정 없이 종료.
 - MEDIUM(DIR-003 F4, SAFE-002 로 이관): 새 도메인 프로필이 `.gitignore` 밖·`sync_domain_list` 어긋남. news.unn.net 정식 커밋은 SAFE-002/DOC-001.
+- 독립 리뷰 1회차(Codex gpt-6.1-sol high, Grok grok-4.7 xhigh) MEDIUM 5건 — 이 조각에서 **고침**(RED→GREEN, 재발 방지 시험 6건): ①docx 표·머리말 미검사 ②첫 행 헤더 소비·중복·초과 필드 값 손실 ③UTF-16·CP949 조용히 통과 ④예외·절대경로 값 노출 ⑤첫 행 값이 경고 필드명으로 노출. DeepSeek 은 OpenCode Go 구독 없음으로 판정 없이 실패.
+- LOW(리뷰 기록만, 넘김): 파일 크기·페이지·시간 상한 없음(압축 폭탄 미재현). 별도 조각 후보.
+- LOW(리뷰 기록만, 넘김): `_HANGUL_NAME` 이 2~4글자 한글이면 이름으로 봐 상태 열(완료·보류)이 명단으로 오를 수 있음(기존 휴리스틱 폭, 이번 변경이 만든 것 아님). 거리·고빈도 반복 열 제외 등 정교화는 별도 조각.
+- LOW(리뷰 기록만, 넘김): xlsx `data_only=True` 라 캐시 없는 수식 셀 미검사, 스캔 이미지 PDF(글자 0) 미검사. OCR·수식 평가는 범위 밖(ML 의존성 회피 원칙).
+- 재확인 1회차(Codex·Grok) MEDIUM 2건 — 이 조각에서 **고침**(재발 방지 시험 3건 추가): ①docx 머리말·꼬리말의 '표'와 첫/짝수 페이지 전용 머리말·꼬리말 미검사 → 전부 순회. ⑤헤더 자리에 온 이메일·전화·등록번호 값이 컬럼 힌트 경고의 필드명으로 노출 → `_looks_like_pii_value` 로 힌트 키에서 제외(값 축에서 열N 으로 잡힘).
+- LOW(재확인 2회차 Grok 기록만, 넘김): BOM 없는 UTF-16LE csv·txt 는 NUL 이 유효 UTF-8 이라 디코딩이 성공해 패턴이 안 맞고 조용히 통과(저빈도 — 표준 UTF-16 은 BOM 동반). NUL 비율 휴리스틱은 별도 조각.
 
 ## 종료 분류(missing / partial / contradicts / unrequested)
-- missing:
-- partial:
-- contradicts:
-- unrequested:
+- missing: 없음 — 합격 기준 1~5 모두 시험·검사로 확인(2026-11-28 실측: 전체 746 통과(venv·py311), `test_pii_files.py` 18 통과, 검사 명령 8개 exit 0).
+- partial: 없음. 리뷰에서 넘긴 LOW 5건(파일 상한·한글 이름 휴리스틱 폭·수식/스캔 PDF·BOM 없는 UTF-16LE·벽시계 시험)은 위 갭 목록에 별도 조각 후보로 남긴다.
+- contradicts: 과제 문구는 「markitdown 으로」이지만 구현은 가벼운 추출기(openpyxl·stdlib·pdfminer.six·python-docx)다 — 이 계약 「설계」 칸에서 ML 의존성(onnxruntime·magika) 회피로 정한 것이고 합격 기준 4 가 그것을 시험한다.
+- unrequested: 없음.
+- 리뷰 종료: 3회(1회 + 재확인 2회) 상한 도달. 3회째 Codex 결과 파일은 지워져 판정 미확인, Grok 은 LOW 만. 사용자 승인 「SAFE-001 리뷰 3회째 기록으로 종료 승인」(입력 5436ff12a2f9, 2026-11-28)으로 종료.

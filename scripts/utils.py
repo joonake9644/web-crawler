@@ -295,6 +295,191 @@ def detect_pii(data: list[dict]) -> list[str]:
     return warnings
 
 
+# ── 내려받은 파일(xlsx·csv·pdf·docx·txt) 안의 PII 검사 (SAFE-001) ──
+# detect_pii 는 수집 표의 행만 봤다. 그룹웨어 시험에서 「대상자 명단.xlsx」를 내려받고도 경고가 없었다(F8).
+# 아래는 파일을 글자/행으로 바꿔 같은 detect_pii 판정에 태운다 — 판정은 넓히기만, 약화하지 않는다.
+# 가벼운 추출기만 쓴다(openpyxl·stdlib·pdfminer.six·python-docx). markitdown 의 ML 의존성(onnxruntime·
+# magika)은 쓰지 않는다. 값은 화면·로그에 출력하지 않고 (종류, 파일)당 한 줄 경고만 남긴다.
+
+_HANGUL_NAME = re.compile(r"^[가-힣]{2,4}$")
+
+
+def _decode_bytes(raw: bytes) -> str:
+    """BOM 을 보고 인코딩을 고른다. 끝까지 못 읽으면 예외를 올린다(삼키지 않는다).
+
+    옛 코드는 utf-8·errors='replace' 를 강제해 UTF-16·CP949 파일의 글자가 깨졌고,
+    깨진 글자는 패턴에 안 맞아 개인정보가 조용히 통과했다(Codex #3). 여기서는 BOM 우선,
+    그다음 utf-8 → cp949(한국어 레거시) 순으로 '엄격히' 시도하고, 다 실패하면
+    UnicodeDecodeError 를 올려 호출부가 「검사 못 함」으로 경고하게 한다."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16")
+    if raw[:3] == b"\xef\xbb\xbf":
+        return raw.decode("utf-8-sig")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp949")
+
+
+def _cells_xlsx(path):
+    """(헤더 이름, 전체 셀 행) 반환. 첫 행을 '데이터에서 빼지' 않는다 — 헤더 행도 값으로 함께 본다."""
+    from openpyxl import load_workbook
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        headers, cells = [], []
+        for ws in wb.worksheets:
+            sheet = [[("" if v is None else str(v)) for v in row]
+                     for row in ws.iter_rows(values_only=True)]
+            if not sheet:
+                continue
+            headers.extend(h for h in sheet[0] if h)
+            cells.extend(sheet)
+        return headers, cells
+    finally:
+        wb.close()
+
+
+def _cells_csv(path):
+    import csv
+    import io
+    with open(path, "rb") as f:
+        text = _decode_bytes(f.read())
+    rows = [[(c or "") for c in row] for row in csv.reader(io.StringIO(text))]
+    headers = [h for h in (rows[0] if rows else []) if h]
+    return headers, rows
+
+
+def _cells_pdf(path):
+    from pdfminer.high_level import extract_text
+    text = extract_text(path) or ""
+    return [], [[line] for line in text.splitlines() if line.strip()]
+
+
+def _docx_table_texts(table):
+    """표 셀(중첩 표 포함)의 글자를 모은다. 옛 코드는 doc.paragraphs 만 봐서 표 안 PII 를 놓쳤다(Codex #1)."""
+    out = []
+    for row in table.rows:
+        for cell in row.cells:
+            for p in cell.paragraphs:
+                if p.text.strip():
+                    out.append(p.text)
+            for inner in cell.tables:
+                out.extend(_docx_table_texts(inner))
+    return out
+
+
+def _docx_hf_texts(part):
+    """머리말·꼬리말 한 부분의 단락 + 표(중첩 포함) 글자."""
+    out = [p.text for p in part.paragraphs if p.text.strip()]
+    for table in part.tables:
+        out.extend(_docx_table_texts(table))
+    return out
+
+
+# 기본 머리말·꼬리말뿐 아니라 첫 페이지·짝수 페이지 전용까지 본다(Codex 재확인 1).
+_DOCX_HF_PARTS = (
+    "header", "footer",
+    "first_page_header", "first_page_footer",
+    "even_page_header", "even_page_footer",
+)
+
+
+def _cells_docx(path):
+    from docx import Document
+    doc = Document(path)
+    lines = [p.text for p in doc.paragraphs if p.text.strip()]
+    for table in doc.tables:
+        lines.extend(_docx_table_texts(table))
+    for section in doc.sections:            # 머리말·꼬리말(첫/짝수 페이지 포함) + 그 안의 표
+        for attr in _DOCX_HF_PARTS:
+            part = getattr(section, attr, None)
+            if part is not None:
+                lines.extend(_docx_hf_texts(part))
+    return [], [[line] for line in lines]
+
+
+def _cells_text(path):
+    with open(path, "rb") as f:
+        text = _decode_bytes(f.read())
+    return [], [[line] for line in text.splitlines() if line.strip()]
+
+
+_FILE_EXTRACTORS = {
+    ".xlsx": _cells_xlsx, ".xlsm": _cells_xlsx,
+    ".csv": _cells_csv,
+    ".pdf": _cells_pdf,
+    ".docx": _cells_docx,
+    ".txt": _cells_text,
+}
+
+
+def _looks_like_pii_value(s) -> bool:
+    """셀 값이 이메일·전화·등록번호 패턴을 가지면 참. 헤더 '이름'으로 쓰기 전에 거른다 —
+    헤더 자리에 데이터가 온 파일에서 그 값이 컬럼 힌트 경고의 필드명으로 새는 것을 막는다(Codex 재확인 5)."""
+    if not isinstance(s, str):
+        return False
+    return bool(_EMAIL_PATTERN.search(s) or _PHONE_PATTERN.search(s)
+                or _intl_phone_hit(s) or _REGISTRATION_NO_PATTERN.search(s))
+
+
+def _roster_columns(rows):
+    """한 열에 한국 이름 값이 여러 행 쌓이면 명단으로 본다(헤더가 약해도). 3행 이상·70% 이상일 때."""
+    from collections import defaultdict
+    name_hits, total = defaultdict(int), defaultdict(int)
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        for key, value in row.items():
+            if isinstance(value, str) and value.strip():
+                total[key] += 1
+                if _HANGUL_NAME.match(value.strip()):
+                    name_hits[key] += 1
+    return [k for k in total if total[k] >= 3 and name_hits[k] / total[k] >= 0.7]
+
+
+def detect_pii_in_files(paths: list[str]) -> list[str]:
+    """내려받은 파일 안의 PII 를 검사한다(SAFE-001). 빈 리스트 = 통과.
+
+    detect_pii 를 그대로 재사용한다(판정 약화 없음). 추출 실패·없는 파일·미지원 형식은 삼키지 않고
+    「검사 못 함」으로 경고한다 — 통과로 두면 못 읽은 파일이 안전한 파일처럼 보인다.
+
+    값이 경고에 새지 않게 두 축으로 나눠 본다(Codex #5): ① 헤더 '이름'만으로 컬럼 힌트를 보고
+    (값은 비운다), ② 모든 셀 값은 위치 키(열N)로 담아 패턴을 본다 — 그래서 어떤 셀 값도 dict
+    키(=경고의 필드명)가 되지 않는다. 헤더 행도 값 축에 포함하므로 헤더 없는 파일도 검사된다(Codex #2).
+    """
+    warnings = []
+    for path in paths:
+        name = os.path.basename(path)
+        ext = os.path.splitext(path)[1].lower()
+        extractor = _FILE_EXTRACTORS.get(ext)
+        if extractor is None:
+            warnings.append(f"검사 못 함: '{name}' — 지원하지 않는 형식({ext or '확장자 없음'})")
+            continue
+        try:
+            headers, cells = extractor(path)
+        except Exception as e:
+            # str(e) 는 파일 원문을 담을 수 있다 — 예외 '종류'만 적는다(Codex #4).
+            warnings.append(f"검사 못 함: '{name}' — {type(e).__name__}")
+            continue
+        # ① 컬럼명 힌트: 헤더 이름만(값은 "" 라 값 유출 없음). 단, 헤더 자리에 온 이메일·전화·
+        #    등록번호 값은 힌트 키로 쓰지 않는다 — 그 값이 경고 필드명으로 새기 때문(Codex 재확인 5).
+        #    그런 값은 아래 ② 값 축에서 위치 키(열N)로 잡힌다.
+        hint_row = {h: "" for h in headers if h and not _looks_like_pii_value(h)}
+        for w in detect_pii([hint_row] if hint_row else []):
+            warnings.append(f"[{name}] {w}")
+        # ② 값 패턴: 모든 셀을 위치 키로. 값이 필드명으로 새지 않는다.
+        value_rows = [{f"열{i + 1}": c for i, c in enumerate(row)} for row in cells]
+        for w in detect_pii(value_rows):
+            warnings.append(f"[{name}] {w}")
+        # 명단 집계는 '데이터 행'만 본다 — 첫 행(라벨)의 '상품/비고' 같은 2글자 한글 상용어를
+        # 이름으로 세면 깨끗한 표에 거짓 경고가 난다. 값 패턴 검사는 위에서 전체 행을 이미 본다.
+        for col in _roster_columns(value_rows[1:]):
+            warnings.append(
+                f"[{name}] 이름 명단으로 보이는 열 감지: '{col}' — 개인 명단일 수 있다. "
+                "수집·보관 근거를 확인하라")
+    return warnings
+
+
 # ── 소프트블록(가짜 200) 탐지 — insane-search R2 4단계 검증 차용 ──
 # WAF는 HTTP 200으로 챌린지/빈 셸을 돌려주는 경우가 많다. status 200 = 성공이 아니라
 # "검증 시작"이다. 아래 마커/크기/쿠키 센서를 AND로 보고 수집 직전에 걸러낸다.

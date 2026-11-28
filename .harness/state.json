@@ -8,8 +8,8 @@
     "independent_review": {
       "status": "passed",
       "model": "codex/gpt-6.1-sol (reasoning high) · grok-4.7 (xhigh) — opencode-go/deepseek-v4.1-flash#max 는 판정 없이 종료(exit 1, 「An active OpenCode Go subscription is required」)",
-      "findings_fixed": 1,
-      "note": "2026-11-13 세션(GAPS-002, REV-13 과제): 17e0d3e..7940778 독립 리뷰 Codex PASS·Grok PASS. Grok LOW 1건(미설치 사유 시험의 pip 호출 횟수 미확인)은 1회 단언을 더해 고침, 남은 LOW 2건은 docs/task-contracts/GAPS-002.slice.md 갭 목록. 결과: preflight 다섯 점검이 빈 메시지 예외에도 원래 판정·예외 이름을 남기고, bootstrap 이 재설치 전 「준비 안 됨」 사유를 찍는다. 새 시험 11건은 옛 코드에서 9건 실패(2건은 회귀 보호)."
+      "findings_fixed": 7,
+      "note": "2026-11-14~28 세션(SAFE-001, REV-15 과제): 독립 리뷰 3회(Codex gpt-6.1-sol high·Grok grok-4.7 xhigh). 1회째 MEDIUM 5건·재확인 1회째 MEDIUM 2건은 RED→GREEN 으로 고침(재발 방지 시험 9건). 재확인 2회째 Grok 은 LOW 만, Codex 결과 파일은 지워져 판정 미확인 — 사용자 승인(입력 5436ff12a2f9)으로 3회째 기록 기준 종료. 넘긴 LOW 는 docs/task-contracts/SAFE-001.slice.md 갭 목록. 결과: detect_pii_in_files 가 xlsx·csv·pdf·docx 안의 개인정보를 검사하고, 스킬 Step 2-A′·2-A″ 에 상태 변경 화면 통지와 내려받은 파일 검사 규칙이 들어갔다."
     }
   }
 }
